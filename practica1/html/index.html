@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Duelo Mamalón — 2 Jugadores</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rubik:wght@300;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1020;
+    --panel: rgba(255,255,255,0.06);
+    --accent:#7afcff;
+    --accent2:#ff6bcb;
+    --danger:#ff5c5c;
+  }
+  *{box-sizing:border-box;font-family:Rubik,system-ui,Segoe UI,Arial;}
+  html,body{height:100%;margin:0;background:
+    radial-gradient(ellipse at 10% 10%, rgba(122,252,255,0.06), transparent 8%),
+    radial-gradient(ellipse at 90% 90%, rgba(255,107,203,0.04), transparent 12%),
+    var(--bg);
+    color:#e6f7ff;}
+  header{display:flex;align-items:center;gap:16px;padding:18px;}
+  .logo{
+    font-family:Orbitron, monospace;
+    font-weight:700;
+    font-size:20px;
+    letter-spacing:1px;
+    color:var(--accent);
+    text-shadow:0 4px 18px rgba(122,252,255,0.06);
+  }
+  .shell{max-width:1100px;margin:18px auto;padding:18px;display:grid;grid-template-columns:360px 1fr;gap:18px;}
+  .panel{background:var(--panel);padding:14px;border-radius:12px;box-shadow:0 6px 30px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.02);}
+  .controls h3{margin:6px 0 10px 0;color:#cfefff}
+  label{font-size:13px;display:block;margin:6px 0;color:#bfefff}
+  textarea,input{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#dff;resize:vertical}
+  button{display:inline-block;padding:8px 12px;border-radius:10px;border:none;cursor:pointer;margin:6px 6px 6px 0;font-weight:600}
+  .btn-primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#05111a}
+  .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:#dff}
+  canvas{width:100%;height:100%;display:block;border-radius:12px;background:
+    linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.15));box-shadow:inset 0 8px 40px rgba(0,0,0,0.5);}
+  .small{font-size:12px;color:#bcd;opacity:0.9}
+  .status{padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);font-weight:600;margin-top:8px}
+  .row{display:flex;gap:8px;align-items:center}
+  .footer{font-size:12px;color:#9ec;opacity:0.9;margin-top:10px}
+  .kbd{display:inline-block;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.02);font-family:monospace}
+  .score{display:flex;gap:10px;align-items:center;font-weight:700}
+  .player-tag{display:flex;gap:8px;align-items:center}
+  .player-bubble{padding:6px 10px;border-radius:12px;background:linear-gradient(90deg,#142433,#0b1a2a);border:1px solid rgba(255,255,255,0.03)}
+  .big-title{font-family:Orbitron,monospace;color:var(--accent);font-size:26px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">⚡ Duelo Mamalón</div>
+  <div class="small">Juego en tiempo real P2P — 2 jugadores</div>
+</header>
+
+<div class="shell">
+  <div class="panel controls">
+    <div class="big-title">Conexión</div>
+    <div class="small">Sigue estos pasos: Host crea oferta → comparte el texto con rival → rival pega y crea respuesta → host pega respuesta.</div>
+
+    <h3>Tu nombre</h3>
+    <input id="name" placeholder="Tu nombre (ej. Kira)" value="Player" />
+
+    <h3>Señalización (SDP)</h3>
+    <label>Local SDP (oferta / respuesta)</label>
+    <textarea id="localSDP" rows="6" readonly></textarea>
+
+    <label>Remote SDP (pega aquí el texto del otro)</label>
+    <textarea id="remoteSDP" rows="6" placeholder="Pega la oferta/respuesta del otro aquí"></textarea>
+
+    <div style="margin-top:8px;">
+      <button id="createOffer" class="btn-primary">Crear Oferta (Host)</button>
+      <button id="createAnswer" class="btn-ghost">Responder (Rival)</button>
+      <button id="acceptRemote" class="btn-ghost">Pegar SDP remoto</button>
+      <button id="reset" class="btn-ghost">Reset</button>
+    </div>
+
+    <div class="status" id="status">Estado: desconectado</div>
+
+    <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+    <h3>Controles</h3>
+    <div class="small">Jugador 1: W A S D mover, F disparo. Jugador 2 (si eres cliente): Flechas mover, / disparo (barra diagonal).</div>
+    <div class="footer">Recuerda: ambos deben usar un navegador moderno. El juego usa STUN público para trabajar en la mayoría de redes.</div>
+  </div>
+
+  <div class="panel" style="display:flex;flex-direction:column;height:720px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div class="player-tag">
+        <div class="player-bubble">YO: <span id="myName">Player</span></div>
+        <div class="player-bubble">Rival: <span id="peerName">—</span></div>
+      </div>
+      <div class="score">
+        <div class="player-bubble">Tu Vida: <span id="myHP">100</span></div>
+        <div class="player-bubble">Rival Vida: <span id="peerHP">100</span></div>
+      </div>
+    </div>
+
+    <canvas id="game" width="900" height="600"></canvas>
+
+    <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
+      <div class="small">Conexión: <span id="connState">—</span></div>
+      <div><button id="shootTest" class="btn-ghost">Probar disparo local</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  Duelo Mamalón — cliente HTML + WebRTC datachannel.
+  Uso: crear oferta -> compartir -> pegar en rival -> crear respuesta -> copiar respuesta -> pegar en host.
+  No requiere servidor (solo copy/paste de SDP).
+*/
+
+const pcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+let pc = null;
+let dc = null;
+let isHost = false;
+let localSDPTextarea = document.getElementById('localSDP');
+let remoteSDPTextarea = document.getElementById('remoteSDP');
+let statusEl = document.getElementById('status');
+let nameInput = document.getElementById('name');
+let myNameLabel = document.getElementById('myName');
+let peerNameLabel = document.getElementById('peerName');
+let myHPLabel = document.getElementById('myHP');
+let peerHPLabel = document.getElementById('peerHP');
+let connStateLabel = document.getElementById('connState');
+
+nameInput.addEventListener('input', ()=> myNameLabel.textContent = nameInput.value || 'Player');
+
+document.getElementById('createOffer').onclick = async () => {
+  await resetConnection();
+  isHost = true;
+  pc = new RTCPeerConnection(pcConfig);
+  setupPC();
+  dc = pc.createDataChannel('game');
+  setupDC(dc);
+  updateStatus('Creando oferta...');
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await waitForICEGatheringComplete(pc);
+  localSDPTextarea.value = JSON.stringify(pc.localDescription);
+  updateStatus('Oferta lista. Copia y comparte con tu rival.');
+};
+
+document.getElementById('createAnswer').onclick = async () => {
+  const text = remoteSDPTextarea.value.trim();
+  if(!text){ alert('Pega primero la oferta del host en "Remote SDP"'); return; }
+  await resetConnection();
+  isHost = false;
+  pc = new RTCPeerConnection(pcConfig);
+  setupPC();
+  pc.ondatachannel = e => { dc = e.channel; setupDC(dc); };
+  updateStatus('Procesando oferta...');
+  const offer = JSON.parse(text);
+  await pc.setRemoteDescription(offer);
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  await waitForICEGatheringComplete(pc);
+  localSDPTextarea.value = JSON.stringify(pc.localDescription);
+  updateStatus('Respuesta creada. Copia y envía al host.');
+};
+
+document.getElementById('acceptRemote').onclick = async () => {
+  const text = remoteSDPTextarea.value.trim();
+  if(!pc || !text){ alert('No hay conexión en progreso o no pegaste SDP remoto.'); return; }
+  try{
+    const desc = JSON.parse(text);
+    await pc.setRemoteDescription(desc);
+    updateStatus('SDP remoto aceptado.');
+  }catch(e){ alert('SDP inválido. Asegúrate de pegar el JSON completo.'); }
+};
+
+document.getElementById('reset').onclick = resetConnection;
+
+async function resetConnection(){
+  if(dc){ try{ dc.close(); }catch(e){} }
+  if(pc){ try{ pc.close(); }catch(e){} }
+  pc = null; dc=null; isHost=false;
+  localSDPTextarea.value = ''; remoteSDPTextarea.value = '';
+  updateStatus('desconectado');
+  connStateLabel.textContent = 'desconectado';
+  peerNameLabel.textContent = '—';
+  // reset game
+  initGame(true);
+}
+
+function setupPC(){
+  pc.onicecandidate = e => {
+    // we'll wait for ICE gathering complete before showing SDP
+  };
+  pc.onconnectionstatechange = () => {
+    connStateLabel.textContent = pc.connectionState;
+    if(pc.connectionState === 'connected') updateStatus('Conectado ✅');
+    if(pc.connectionState === 'disconnected' || pc.connectionState === 'failed') updateStatus('Desconectado ❌');
+  };
+}
+
+function setupDC(channel){
+  channel.onopen = ()=> {
+    updateStatus('Canal de datos abierto. ¡A jugar!');
+    connStateLabel.textContent = 'datos abiertos';
+    // send initial hello with name
+    send({t:'hello',name:nameInput.value||'Player'});
+  };
+  channel.onmessage = e => {
+    try{
+      const data = JSON.parse(e.data);
+      handleMessage(data);
+    }catch(err){
+      console.warn('msg parse error',err);
+    }
+  };
+  channel.onclose = ()=> updateStatus('Canal de datos cerrado');
+  channel.onerror = e => console.error(e);
+}
+
+// helper to wait ICE end
+function waitForICEGatheringComplete(pc){
+  return new Promise(resolve => {
+    if(pc.iceGatheringState === 'complete') resolve();
+    function check(){ if(pc.iceGatheringState === 'complete'){ pc.removeEventListener('icegatheringstatechange',check); resolve(); } }
+    pc.addEventListener('icegatheringstatechange', check);
+    // safety: also resolve after 3s if stuck
+    setTimeout(() => resolve(), 3000);
+  });
+}
+
+function updateStatus(text){ statusEl.textContent = 'Estado: '+text; }
+
+/* --------------------------
+   Juego (canvas + lógica)
+   -------------------------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+const W = canvas.width, H = canvas.height;
+
+let state = {
+  me: { x: 100, y: H/2, vx:0, vy:0, hp:100, color:'#7afcff' },
+  peer: { x: W-100, y: H/2, vx:0, vy:0, hp:100, color:'#ff6bcb' },
+  bullets: []
+};
+
+let keys = {};
+let lastSentMs = 0;
+let sendInterval = 50; // ms
+let tickMs = 16; // ~60fps
+
+// local input mapping (host uses WASD+F, guest uses arrows and /)
+function setupInputs(){
+  window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(e.key===' '){ e.preventDefault(); }});
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+}
+setupInputs();
+
+document.getElementById('shootTest').onclick = () => {
+  localShoot();
+  renderOnce();
+};
+
+function localShoot(){
+  const shooter = state.me;
+  state.bullets.push({ x: shooter.x + (isHost ? 24 : -24), y: shooter.y, vx: isHost ? 8 : -8, owner:isHost?'me':'peer', life:150 });
+  // send shoot event quickly
+  send({t:'shoot',x:shooter.x,y:shooter.y,vx:isHost?8:-8});
+}
+
+function handleMessage(data){
+  if(data.t === 'hello'){
+    peerNameLabel.textContent = data.name || 'Rival';
+    // reply with our name if we are not the one who sent hello earlier
+    if(!isHost) send({t:'hello',name:nameInput.value||'Player'});
+    return;
+  }
+  if(data.t === 'state'){
+    // update peer position/hp
+    state.peer.x = data.x; state.peer.y = data.y; state.peer.vx = data.vx; state.peer.vy = data.vy;
+    if(typeof data.hp === 'number') { state.peer.hp = data.hp; peerHPLabel.textContent = state.peer.hp; }
+    return;
+  }
+  if(data.t === 'shoot'){
+    // spawn bullet coming from peer
+    state.bullets.push({ x: data.x, y: data.y, vx: data.vx, owner:'peer', life:150 });
+    return;
+  }
+  if(data.t === 'hit'){
+    // peer tells we got hit
+    state.me.hp = Math.max(0, state.me.hp - data.damage);
+    myHPLabel.textContent = state.me.hp;
+    if(state.me.hp <= 0) updateStatus('Has sido derrotado 😵‍💫');
+    return;
+  }
+}
+
+function send(obj){
+  if(dc && dc.readyState === 'open'){
+    try{ dc.send(JSON.stringify(obj)); }catch(e){ console.warn('send error',e); }
+  }
+}
+
+// physics + game loop
+function gameStep(dt){
+  // input -> velocity
+  const speed = 3.2;
+  if(isHost){
+    // WASD
+    state.me.vx = (keys['d']?1:0) - (keys['a']?1:0);
+    state.me.vy = (keys['s']?1:0) - (keys['w']?1:0);
+    if(keys['f']) { if(!keys._f_prev){ localShoot(); } }
+    keys._f_prev = keys['f'];
+  } else {
+    // arrows
+    state.me.vx = (keys['arrowright']?1:0) - (keys['arrowleft']?1:0);
+    state.me.vy = (keys['arrowdown']?1:0) - (keys['arrowup']?1:0);
+    if(keys['/']) { if(!keys._slash_prev){ localShoot(); } }
+    keys._slash_prev = keys['/'];
+  }
+  state.me.x += state.me.vx * speed;
+  state.me.y += state.me.vy * speed;
+  // clamp
+  state.me.x = Math.max(20, Math.min(W-20, state.me.x));
+  state.me.y = Math.max(20, Math.min(H-20, state.me.y));
+
+  // bullets
+  for(let b of state.bullets){
+    b.x += b.vx;
+    b.y += 0; b.life--;
+  }
+  // bullet collisions with target
+  for(let i = state.bullets.length-1; i>=0; i--){
+    const b = state.bullets[i];
+    // remove if life or offscreen
+    if(b.life<=0 || b.x < -20 || b.x > W+20){ state.bullets.splice(i,1); continue; }
+    // if bullet owner is me, check peer
+    if(b.owner === 'me'){
+      if(dist(b.x,b.y,state.peer.x,state.peer.y) < 22){
+        // hit peer - notify
+        send({t:'hit',damage:12}); // tell peer they were hit? We'll also locally reduce peer HP to keep UI synced
+        state.peer.hp = Math.max(0, state.peer.hp - 12);
+        peerHPLabel.textContent = state.peer.hp;
+        state.bullets.splice(i,1);
+      }
+    } else {
+      // bullet from peer hits me
+      if(dist(b.x,b.y,state.me.x,state.me.y) < 22){
+        state.me.hp = Math.max(0, state.me.hp - 12);
+        myHPLabel.textContent = state.me.hp;
+        // send confirmation to peer (optional)
+        // remove bullet
+        state.bullets.splice(i,1);
+      }
+    }
+  }
+
+  // periodically send our state
+  const now = Date.now();
+  if(now - lastSentMs > sendInterval){
+    send({t:'state', x:state.me.x, y:state.me.y, vx:state.me.vx, vy:state.me.vy, hp: state.me.hp});
+    lastSentMs = now;
+  }
+}
+
+function dist(a,b,c,d){return Math.hypot(a-c,b-d);}
+
+function render(){
+  // background
+  ctx.fillStyle = '#08101a';
+  ctx.fillRect(0,0,W,H);
+
+  // grid / neon lines
+  ctx.save();
+  ctx.globalAlpha = 0.06;
+  ctx.strokeStyle = '#7afcff';
+  for(let x=0;x<W;x+=40){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for(let y=0;y<H;y+=40){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.restore();
+
+  // draw bullets
+  for(let b of state.bullets){
+    ctx.beginPath();
+    ctx.fillStyle = b.vx>0 ? state.me.color : state.peer.color;
+    ctx.arc(b.x,b.y,6,0,Math.PI*2);
+    ctx.fill();
+    // glow
+    ctx.beginPath();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = ctx.fillStyle;
+    ctx.arc(b.x,b.y,14,0,Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // draw players
+  drawPlayer(state.peer, false);
+  drawPlayer(state.me, true);
+
+  // HUD
+  ctx.fillStyle = '#bfe';
+  ctx.font = '14px Rubik';
+  ctx.fillText('FPS ~60', 12, 18);
+}
+
+function drawPlayer(p, isMe){
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // body
+  ctx.beginPath();
+  ctx.fillStyle = p.color;
+  ctx.arc(0,0,18,0,Math.PI*2);
+  ctx.fill();
+  // face detail
+  ctx.beginPath();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.arc(5, -4, 4, 0, Math.PI*2);
+  ctx.fill();
+  // name tag
+  ctx.font = '13px Rubik';
+  ctx.fillStyle = '#dff';
+  ctx.fillText((isMe? (nameInput.value||'Player') : (peerNameLabel.textContent||'Rival')), -26, -30);
+  ctx.restore();
+}
+
+function renderOnce(){ render(); }
+
+let lastFrame = performance.now();
+function loop(now){
+  const dt = now - lastFrame;
+  lastFrame = now;
+  gameStep(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+// init / reset
+function initGame(hard=false){
+  state = {
+    me: { x: 100, y: H/2, vx:0, vy:0, hp:100, color:'#7afcff' },
+    peer: { x: W-100, y: H/2, vx:0, vy:0, hp:100, color:'#ff6bcb' },
+    bullets: []
+  };
+  myHPLabel.textContent = state.me.hp;
+  peerHPLabel.textContent = state.peer.hp;
+}
+initGame();
+
+requestAnimationFrame(loop);
+
+// nice small helpers
+function log() { console.log.apply(console, arguments); }
+
+// copy paste helpers for convenience (optional)
+function copyToClipboard(text){
+  navigator.clipboard?.writeText(text).then(()=>{}, ()=>{});
+}
+
+// update local name on change
+nameInput.addEventListener('change', ()=> send({t:'hello',name:nameInput.value||'Player'}));
+
+</script>
+</body>
+</html>
